@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const {
-  app, BrowserWindow, WebContentsView, session, ipcMain, protocol, net, nativeTheme, clipboard, dialog, shell, screen, safeStorage,
+  app, BrowserWindow, WebContentsView, session, ipcMain, protocol, net, nativeTheme, clipboard, dialog, shell, screen, safeStorage, nativeImage,
 } = require('electron');
 
 // Running from source (`npm start`) gets a profile of its own, "Coffee (dev)",
@@ -87,6 +87,7 @@ function newWindowState() {
     fullscreenTab: null,
     peekTimer: null, peekArmed: true, lastFocus: Date.now(),
     omniRect: null, starRect: null, downloadsRect: null, extRect: null,
+    dlRecent: null, dlTimer: null, dlUnseen: [], // "download complete" popup / finished files not yet looked at
     folderAnchor: null, folderFromButton: false,
   };
 }
@@ -639,6 +640,9 @@ function createWindow(opts = {}) {
     hoverUrl: (tab, url) => showStatus(tab, url),
     contextMenu: (tab, params) => pageMenu(tab, params),
     input: (e, input, tab) => onInput(e, input, tab),
+    // The "download complete" popup never takes focus, so the page's focus event can't dismiss it.
+    httpsFallback,
+    pageMouseDown: () => { if (W.dlRecent && W.overlay.isOpen('downloads')) W.overlay.close(); },
     pageFocus: (tab) => {
       // Clicking into the other half of a split makes it the active tab, so
       // the address bar, back/forward and shortcuts act on the page in use.
@@ -1638,15 +1642,111 @@ function editBookmark(bm, rect, created = false) {
 }
 
 function toggleDownloads(rect) {
-  if (W.overlay.isOpen('downloads')) return W.overlay.close();
+  // The "just finished" popup is open: the button switches it to the full list.
+  if (W.overlay.isOpen('downloads') && !W.dlRecent) return W.overlay.close();
+  showDownloads(rect, true);
+}
+
+/** Opens the downloads panel; with `recent` (download ids) it lists only those. */
+function showDownloads(rect, focus, recent = null) {
   const r = rect || W.downloadsRect;
   if (!r) return;
   W.downloadsRect = r;
-  const sum = downloads.summary();
+  W.dlRecent = recent;
+  if (!recent) setUnseen([]); // the full list counts as looking at them
+  holdDownloads(false);
+  const sum = downloadsFor(downloads.summary());
   const n = Math.min(Math.max(sum.items.length, 1), 6);
   const width = 360 + 2 * M;
   const height = (sum.items.length ? 50 + n * 58 + 8 : 150) + 2 * M;
-  W.overlay.open('downloads', { x: r.x + r.width - width + M + 4, y: r.y + r.height + 4 - M, width, height }, sum, { focus: true });
+  const state = W;
+  W.overlay.open('downloads', { x: r.x + r.width - width + M + 4, y: r.y + r.height + 4 - M, width, height }, sum,
+    { focus, onClose: () => {
+      clearTimeout(state.dlTimer);
+      // Files the popup showed but the user never opened wait behind the button.
+      if (state.dlRecent) inWindow(state, () => setUnseen([...new Set([...state.dlRecent, ...state.dlUnseen])]));
+      state.dlRecent = null;
+    } });
+}
+
+/** (Re)starts the popup's auto-dismiss, or holds it while the pointer is over it. */
+function holdDownloads(hover) {
+  clearTimeout(W.dlTimer);
+  if (!W.dlRecent || hover) return;
+  const state = W;
+  W.dlTimer = setTimeout(() => inWindow(state, () => { if (W.dlRecent && W.overlay.isOpen('downloads')) W.overlay.close(); }), 6000);
+}
+
+// Files that run code when opened: one click in the panel shouldn't launch them.
+const RUNNABLE = new Set(['exe', 'msi', 'msix', 'msixbundle', 'appx', 'appxbundle', 'appinstaller', 'bat', 'cmd', 'com', 'scr', 'pif',
+  'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'reg', 'jar', 'cpl', 'msc', 'scf', 'inf',
+  'application', 'appref-ms', 'settingcontent-ms', 'iso', 'img', 'vhd', 'vhdx']);
+const isRunnable = (file) => RUNNABLE.has(path.extname(file).slice(1).toLowerCase());
+
+function confirmOpenDownload(entry) {
+  let host = '';
+  try { host = new URL(entry.url).hostname.replace(/^www\./, ''); } catch { /* not a web address */ }
+  const [w, h] = W.win.getContentSize();
+  const width = 360 + 2 * M;
+  const height = 150 + 2 * M;
+  W.overlay.open('confirm', { x: (w - width) / 2, y: Math.max(TOPBAR_H, h / 2 - height), width, height }, {
+    icon: 'shield',
+    title: `Open “${entry.filename}”?`,
+    message: `This file can run programs on your computer. Only open it if you trust ${host || 'where it came from'}.`,
+    confirm: 'Open',
+  }, { focus: true, onPick: (p) => { if (p.ok) downloads.action(entry.id, 'open'); } });
+}
+
+/** Download a failed file again; the new download replaces the failed row. */
+function retryDownload(entry) {
+  if (downloads.resumable(entry.id)) return downloads.action(entry.id, 'resume');
+  if (!/^https?:/i.test(entry.url)) return; // blob:/data: links die with their page
+  (entry.private ? getPrivateSession() : webSession).downloadURL(entry.url);
+  downloads.action(entry.id, 'remove');
+  if (W.dlRecent) showDownloads(null, true); // the retry isn't in the popup's list; show the full one
+}
+
+let dragImg = null;
+const dragIcon = () => dragImg || (dragImg = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png')).resize({ width: 32, height: 32 }));
+
+// A page starting a third download within 2 seconds is downloading on its own
+// (no one clicks that fast): pause it and ask, like Chrome's "multiple files" prompt.
+// shortcut: timing stands in for Chrome's user-gesture check, which Electron doesn't expose.
+const bursts = new Map(); // webContents id -> { at, n, waiting, asking, allow }
+function gateDownload(entry, wc, found) {
+  if (!wc || wc.isDestroyed() || !found) return;
+  const origin = originOf(wc.getURL());
+  if (!/^https?:/.test(origin)) return;
+  const now = Date.now();
+  let b = bursts.get(wc.id);
+  if (!b) wc.once('destroyed', () => bursts.delete(wc.id));
+  if (!b || (now - b.at > 2000 && !b.asking)) bursts.set(wc.id, b = { at: now, n: 0, waiting: [], asking: false, allow: undefined });
+  if (++b.n < 3) return;
+  const key = `${origin}|multiple-downloads`;
+  const saved = entry.private ? b.allow : data.settings.data.permissions[key];
+  if (saved === true) return;
+  if (saved === false) return downloads.action(entry.id, 'remove');
+  downloads.action(entry.id, 'pause');
+  b.waiting.push(entry.id);
+  if (b.asking) return;
+  b.asking = true;
+  askSite(found.state, origin.replace(/^https?:\/\//, ''), 'download multiple files', (allow) => {
+    b.asking = false;
+    b.allow = !!allow;
+    if (allow !== null && !entry.private) { data.settings.data.permissions[key] = allow; data.settings.save(); }
+    for (const id of b.waiting) downloads.action(id, allow ? 'resume' : 'remove');
+    b.waiting = [];
+  });
+}
+
+function setUnseen(ids) {
+  W.dlUnseen = ids;
+  emit('downloads:unseen', { count: ids.length });
+}
+
+/** The panel's view of the downloads summary in the current window. */
+function downloadsFor(sum) {
+  return W.dlRecent ? { ...sum, recent: true, items: sum.items.filter((d) => W.dlRecent.includes(d.id)) } : sum;
 }
 
 function showSuggest({ rect, items, selected }) {
@@ -2548,28 +2648,89 @@ function prepareSession(ses, { private: priv = false } = {}) {
   registerInternalProtocol(ses);
   setupPermissions(ses, { private: priv });
   compat.attach(ses);
-  if (priv) {
-    adblock.attach(ses); // follows the global on/off switch
-    attachDownloads(ses, { private: true });
-  }
+  adblock.attach(ses); // request hooks: HTTPS upgrade, and blocking (follows the global on/off switch)
+  watchDowngrades(ses);
+  if (priv) attachDownloads(ses, { private: true });
 }
+
+// ---------------------------------------------------------------------------
+// HTTPS-first: pages load over https; http only after a warning
+// ---------------------------------------------------------------------------
+
+const httpAllowed = new Set(); // hosts the user chose to visit over http (until Coffee restarts)
+const upgraded = new Map();    // https URL we switched to -> the http URL asked for
+const downgrades = new Set();  // http URLs an upgraded page redirected back to
+
+/** Addresses https can't help with: this computer, the local network, bare IPs. */
+function isLocalHost(host) {
+  return !host.includes('.') || /^\[|^\d+(\.\d+){3}$/.test(host)
+    || /\.(local|localhost|lan|home|internal|intranet|corp|test|home\.arpa)$/i.test(host);
+}
+
+adblock.setPreRequest((d) => {
+  if (d.resourceType !== 'mainFrame' || d.method !== 'GET' || !/^http:/i.test(d.url) || !data.settings.data.httpsFirst) return null;
+  let u;
+  try { u = new URL(d.url); } catch { return null; }
+  if (isLocalHost(u.hostname) || httpAllowed.has(u.hostname)) return null;
+  // The secure version sent us back to http: stop here and show the warning (see httpsFallback).
+  if (downgrades.has(d.url)) return { cancel: true };
+  u.protocol = 'https:';
+  if (u.port === '80') u.port = '';
+  if (upgraded.size > 200) upgraded.clear();
+  upgraded.set(u.href, d.url);
+  return { redirectURL: u.href };
+});
+
+function watchDowngrades(ses) {
+  // The secure page answered: it's not an upgrade that failed any more.
+  ses.webRequest.onResponseStarted({ urls: ['https://*/*'] }, (d) => { if (d.resourceType === 'mainFrame') upgraded.delete(d.url); });
+  ses.webRequest.onBeforeRedirect({ urls: ['https://*/*'] }, (d) => {
+    if (d.resourceType !== 'mainFrame') return;
+    upgraded.delete(d.url);
+    if (!/^http:/i.test(d.redirectURL)) return;
+    // Only redirects off a secure page we upgraded to; skip ones we'd allow anyway.
+    try { if (httpAllowed.has(new URL(d.redirectURL).hostname)) return; } catch { return; }
+    if (downgrades.size > 200) downgrades.clear();
+    downgrades.add(d.redirectURL);
+  });
+}
+
+/** A failed load that HTTPS-first caused: the http URL to warn about, or null. */
+function httpsFallback(failedUrl, code) {
+  if (downgrades.delete(failedUrl)) return failedUrl;
+  const http = upgraded.get(failedUrl);
+  upgraded.delete(failedUrl);
+  // Offline, or no such site: http wouldn't load either, so show the plain error.
+  if ([-105, -106, -21, -137].includes(code)) return null;
+  return http || null;
+}
+
 
 function attachDownloads(ses, opts = {}) {
   downloads.attach(ses, () => data.settings.data.downloadDir, (sum) => {
     // Downloads are shared: every window's button and panel show progress.
     eachWindow(() => {
       emit('downloads', { ...sum, items: undefined });
-      W.overlay.update('downloads', sum);
+      W.overlay.update('downloads', downloadsFor(sum));
     });
   }, (entry, wc) => {
     const found = findTab(wc);
+    gateDownload(entry, wc, found);
     inWindow(found ? found.state : W, () => {
       emit('downloads:started', { filename: entry.filename });
       // A tab opened only to start a download is useless afterwards.
       const tab = found && found.tab;
       if (tab && !wc.getURL() && W.tabs.tabs.length > 1) W.tabs.close(tab.id);
     });
-  }, opts);
+  }, { ...opts, ask: () => !!data.settings.data.askDownloadDir, onDone: (entry, wc) => {
+    // Pop the panel open (without taking focus) so the finished file is one click away.
+    const found = findTab(wc);
+    inWindow(found ? found.state : W, () => {
+      // Files finishing while the popup is up join it; once it's dismissed, the next one starts fresh.
+      if (W.dlRecent && W.overlay.isOpen('downloads')) showDownloads(null, false, [entry.id, ...W.dlRecent.filter((id) => id !== entry.id)]);
+      else if (!W.overlay.isOpen() || W.overlay.type === 'tooltip') showDownloads(null, false, [entry.id]);
+    });
+  } });
 }
 
 // Private tabs share one in-memory session (nothing is written to disk).
@@ -2615,6 +2776,15 @@ function originOf(url) {
   try { return new URL(url).origin; } catch { return ''; }
 }
 
+/** Ask "<host> wants to <what>" under the address bar; `answer` gets true, false, or null if dismissed. */
+function askSite(state, host, what, answer) {
+  inWindow(state, () => {
+    const omni = W.omniRect || { x: SIDEBAR_W + 120, y: 8, width: 400, height: 32 };
+    W.overlay.open('permission', { x: omni.x - M, y: omni.y + omni.height + 6 - M, width: 340 + 2 * M, height: 128 + 2 * M },
+      { host, what }, { focus: true, onPick: (p) => answer(!!p.allow), onClose: () => answer(null) });
+  });
+}
+
 function setupPermissions(ses, { private: priv = false } = {}) {
   const decisions = () => data.settings.data.permissions;
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
@@ -2635,12 +2805,8 @@ function setupPermissions(ses, { private: priv = false } = {}) {
       callback(allow);
     };
     const host = origin.replace(/^https?:\/\//, '');
-    inWindow(found.state, () => {
-      const omni = W.omniRect || { x: SIDEBAR_W + 120, y: 8, width: 400, height: 32 };
-      W.overlay.open('permission', { x: omni.x - M, y: omni.y + omni.height + 6 - M, width: 340 + 2 * M, height: 128 + 2 * M },
-        { host, what: permission === 'openExternal' && details.externalURL ? `open ${new URL(details.externalURL).protocol.replace(':', '')} links` : what },
-        { focus: true, onPick: (p) => answer(!!p.allow, true), onClose: () => answer(false, false) });
-    });
+    askSite(found.state, host, permission === 'openExternal' && details.externalURL ? `open ${new URL(details.externalURL).protocol.replace(':', '')} links` : what,
+      (allow) => (allow === null ? answer(false, false) : answer(allow, true)));
   });
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
     if (AUTO_ALLOW.has(permission)) return true;
@@ -2725,6 +2891,16 @@ function setSetting(key, value) {
     case 'restoreSession':
       s.restoreSession = !!value;
       break;
+    case 'httpsFirst':
+      s.httpsFirst = !!value;
+      break;
+    case 'clearOnExit':
+      s.clearOnExit = !!value;
+      if (s.clearOnExit) saveSessionCookies(); // drops the saved sign-ins file
+      break;
+    case 'askDownloadDir':
+      s.askDownloadDir = !!value;
+      break;
     case 'theme': {
       const v = value || {};
       const saved = themes.sanitizeSaved(v.saved !== undefined ? v.saved : s.theme.saved);
@@ -2803,6 +2979,9 @@ function settingsPayload() {
     hiddenShortcuts: (s.hiddenShortcuts || []).length,
     sleepMinutes: s.sleepMinutes,
     restoreSession: s.restoreSession,
+    httpsFirst: s.httpsFirst !== false,
+    clearOnExit: !!s.clearOnExit,
+    askDownloadDir: !!s.askDownloadDir,
     theme: { preset: s.theme.preset, custom: s.theme.custom, saved: themes.sanitizeSaved(s.theme.saved) },
     presets: themes.PRESETS,
     downloadDir: s.downloadDir,
@@ -2840,7 +3019,7 @@ function onBlocked(wcId) {
 // IPC
 // ---------------------------------------------------------------------------
 
-const INTERNAL_SEND = new Set(['nav:go', 'settings:set', 'history:clear', 'data:clear', 'update:check', 'update:install', 'newtab:hide', 'shortcuts:restore', 'welcome:done', 'app:relaunch', 'history:delete', 'history:clear-range', 'history:clear-site', 'cookies:clear-site', 'adblock:allow', 'browser:set-default', 'whatsnew:open', 'clipboard:write-text']);
+const INTERNAL_SEND = new Set(['nav:go', 'settings:set', 'history:clear', 'data:clear', 'update:check', 'update:install', 'newtab:hide', 'shortcuts:restore', 'welcome:done', 'app:relaunch', 'history:delete', 'history:clear-range', 'history:clear-site', 'cookies:clear-site', 'adblock:allow', 'browser:set-default', 'whatsnew:open', 'clipboard:write-text', 'https:allow']);
 const INTERNAL_INVOKE = new Set(['newtab:data', 'settings:get', 'downloads:choose-dir', 'import:detect', 'import:run', 'history:list', 'history:sites', 'cookies:sites', 'browser:default', 'whatsnew:data', 'clipboard:read-text']);
 
 /** The window state that owns a sender's chrome or overlay (falls back to the current window). */
@@ -2946,6 +3125,15 @@ function runCommand(e, kind, type, p) {
       break;
     }
     case 'nav:back': if (p.newTab) duplicateActive(-1); else goBack(); break;
+    case 'https:allow': {
+      // "Continue to site" on the not-secure warning (only the error page can send this).
+      let u;
+      try { u = new URL(String(p.url)); } catch { break; }
+      if (u.protocol !== 'http:') break;
+      httpAllowed.add(u.hostname);
+      navigate(u.href);
+      break;
+    }
     case 'nav:forward': if (p.newTab) duplicateActive(1); else goForward(); break;
     case 'nav:reload': if (p.newTab) duplicateActive(0); else reload(!!p.hard); break;
     case 'tab:switch': switchToTab(Number(p.id)); break;
@@ -2975,13 +3163,27 @@ function runCommand(e, kind, type, p) {
 
     // features
     case 'downloads:toggle': toggleDownloads(p.rect); break;
+    case 'downloads:rect': W.downloadsRect = p.rect; break;
+    case 'downloads:hover': holdDownloads(p.on); break;
     case 'downloads:folder':
       shell.openPath(data.settings.data.downloadDir).then((err) => { if (err) console.error('Open downloads folder failed:', err); });
       break;
-    case 'downloads:action':
+    case 'downloads:action': {
+      // Acting on a file in the popup means it's been seen.
+      if (W.dlRecent) W.dlRecent = W.dlRecent.filter((id) => id !== p.id);
+      const entry = p.id && downloads.get(p.id);
+      if (p.what === 'open' && entry && isRunnable(entry.path)) { confirmOpenDownload(entry); break; }
+      if (p.what === 'retry') { if (entry) retryDownload(entry); break; }
       downloads.action(p.id, p.what);
       if (p.what === 'open' || p.what === 'show') W.overlay.close();
       break;
+    }
+    case 'downloads:drag': {
+      // Drag a finished file out of the panel into Explorer, an email, a chat...
+      const entry = downloads.get(p.id);
+      if (entry && entry.state === 'completed' && fs.existsSync(entry.path)) e.sender.startDrag({ file: entry.path, icon: dragIcon() });
+      break;
+    }
     case 'bookmark:star': starBookmark(p.rect); break;
     case 'bookmark:open': {
       const bm = data.itemById(p.id);
@@ -3624,7 +3826,7 @@ const sessionCookiesFile = () => path.join(app.getPath('userData'), 'session-coo
 async function saveSessionCookies() {
   const file = sessionCookiesFile();
   try {
-    if (!webSession || !data.settings.data.restoreSession || !(await safeStorage.isAsyncEncryptionAvailable())) {
+    if (!webSession || !data.settings.data.restoreSession || data.settings.data.clearOnExit || !(await safeStorage.isAsyncEncryptionAvailable())) {
       fs.rmSync(file, { force: true });
       return;
     }
@@ -3662,13 +3864,25 @@ async function restoreSessionCookies() {
   if (reEncrypt) saveSessionCookies();
 }
 
+/** "Clear data when Coffee closes": history, cookies and site data, cache, the downloads list. */
+async function clearBrowsingData() {
+  fs.rmSync(sessionCookiesFile(), { force: true });
+  data.clearHistory();
+  downloads.action(null, 'clear');
+  if (!webSession) return;
+  await Promise.all([webSession.clearStorageData().catch(() => {}), webSession.clearCache().catch(() => {})]);
+  await webSession.cookies.flushStore().catch(() => {});
+}
+
 /** Everything that must reach the disk before Coffee closes (bounded, so quitting never hangs). */
 function prepareToQuit() {
-  const work = Promise.all([
+  const clear = data.settings.data.clearOnExit;
+  const work = clear ? clearBrowsingData() : Promise.all([
     saveSessionCookies(),
     webSession ? webSession.cookies.flushStore().catch(() => {}) : null,
   ]);
-  return Promise.race([work, new Promise((r) => setTimeout(r, 1500))]);
+  // Clearing gets longer; if it's cut short, the next start finishes it.
+  return Promise.race([work, new Promise((r) => setTimeout(r, clear ? 4000 : 1500))]);
 }
 let preparedToQuit = false;
 
@@ -3693,7 +3907,8 @@ app.whenReady().then(async () => {
   }
 
   // Sign-ins from last time are back before any tab loads.
-  const signedIn = restoreSessionCookies();
+  // With "clear when Coffee closes" on, wipe again here: the last quit may have been a crash.
+  const signedIn = data.settings.data.clearOnExit ? clearBrowsingData() : restoreSessionCookies();
   setInterval(saveSessionCookies, 2 * 60 * 1000);
 
   // Give the blocker a moment so the first page loads with blocking on.

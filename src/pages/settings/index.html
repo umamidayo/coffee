@@ -150,7 +150,7 @@
       </section>
 
       <!-- Privacy -->
-      <section id="privacy" data-keywords="privacy ads trackers block exceptions allow exempt whitelist history cookies clear data site yesterday today private">
+      <section id="privacy" data-keywords="privacy ads trackers block exceptions allow exempt whitelist history cookies clear data site yesterday today private https secure http encryption close exit quit">
         <header><h2>Privacy</h2><p>Ad blocking and the data Coffee keeps.</p></header>
         <div class="card">
           <div class="row">
@@ -164,6 +164,14 @@
           </div>
           <div class="row chips-row" id="exceptionsRow" hidden>
             <div class="chips" id="exceptionList"></div>
+          </div>
+          <div class="row">
+            <div class="txt"><b>Always use secure connections</b><span>Open sites over HTTPS, and warn before loading one that doesn't support it</span></div>
+            <label class="switch"><input type="checkbox" id="httpsFirst"><i></i></label>
+          </div>
+          <div class="row">
+            <div class="txt"><b>Clear data when Coffee closes</b><span>Forgets history, cookies, site data and the downloads list each time. Signs you out of sites.</span></div>
+            <label class="switch"><input type="checkbox" id="clearOnExit"><i></i></label>
           </div>
           <div class="row">
             <div class="txt"><b>Browsing history</b><span>Used for address bar suggestions and new tab shortcuts · Ctrl+H</span></div>
@@ -235,12 +243,16 @@
       </section>
 
       <!-- Downloads -->
-      <section id="downloads" data-keywords="downloads folder save location">
+      <section id="downloads" data-keywords="downloads folder save location ask save as choose">
         <header><h2>Downloads</h2><p>Where downloaded files go.</p></header>
         <div class="card">
           <div class="row">
             <div class="txt"><b>Save files to</b><span id="downloadDir"></span></div>
             <button class="btn" id="changeDir">Change</button>
+          </div>
+          <div class="row">
+            <div class="txt"><b>Ask where to save each file</b><span>Choose a folder and name every time you download</span></div>
+            <label class="switch"><input type="checkbox" id="askDownloadDir"><i></i></label>
           </div>
         </div>
       </section>

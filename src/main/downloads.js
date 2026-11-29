@@ -24,10 +24,10 @@ function list() {
 }
 
 function changed() {
+  store.save(); // debounced; scheduled now so a quit right after still writes it
   if (throttle) return;
   throttle = setTimeout(() => {
     throttle = null;
-    store.save();
     onChange(summary());
   }, 120);
 }
@@ -59,13 +59,15 @@ function uniquePath(dir, filename) {
   return p;
 }
 
-function attach(ses, getDir, notify, onStart, { private: priv = false } = {}) {
+function attach(ses, getDir, notify, onStart, { private: priv = false, onDone = () => {}, ask = () => false } = {}) {
   onChange = notify;
   ses.on('will-download', (_e, item, wc) => {
     const dir = getDir();
     try { fs.mkdirSync(dir, { recursive: true }); } catch { /* ignore */ }
-    const savePath = uniquePath(dir, item.getFilename());
-    item.setSavePath(savePath);
+    let savePath = uniquePath(dir, item.getFilename());
+    // Asking: Chromium shows the Save As dialog; the real path is known once it closes.
+    if (ask()) item.setSaveDialogOptions({ title: 'Save as', defaultPath: savePath });
+    else item.setSavePath(savePath);
 
     const id = String(seq++);
     const entry = {
@@ -96,7 +98,14 @@ function attach(ses, getDir, notify, onStart, { private: priv = false } = {}) {
       entry.received = item.getReceivedBytes();
       entry.total = item.getTotalBytes();
       entry.paused = item.isPaused();
+      if (item.getSavePath() && item.getSavePath() !== entry.path) {
+        entry.path = item.getSavePath();
+        entry.filename = path.basename(entry.path);
+      }
+      const was = entry.state;
       entry.state = state === 'interrupted' ? 'interrupted' : 'progressing';
+      // A dropped connection stalls here as "interrupted" (resumable) without ever reaching 'done'.
+      if (entry.state === 'interrupted' && was !== 'interrupted') onDone(entry, wc);
       if (now - lastTime >= 500) {
         entry.speed = ((entry.received - lastBytes) * 1000) / (now - lastTime);
         lastBytes = entry.received;
@@ -105,16 +114,34 @@ function attach(ses, getDir, notify, onStart, { private: priv = false } = {}) {
       changed();
     });
     item.once('done', (_ev, state) => {
+      if (state === 'cancelled' && !item.getSavePath()) {
+        // Save As was cancelled: nothing was downloaded, so don't list it.
+        items.delete(id);
+        store.data = store.data.filter((d) => d !== entry);
+        privateEntries = privateEntries.filter((d) => d !== entry);
+        changed();
+        return;
+      }
+      if (item.getSavePath()) { entry.path = item.getSavePath(); entry.filename = path.basename(entry.path); }
       entry.state = state; // completed | cancelled | interrupted
       entry.received = item.getReceivedBytes();
       entry.speed = 0;
       items.delete(id);
       changed();
+      if (state !== 'cancelled') onDone(entry, wc); // finished or failed: both need the user
     });
     changed();
     onStart(entry, wc);
   });
 }
+
+/** One download's entry (finished or not), by id. */
+function get(id) {
+  return allEntries().find((d) => d.id === id);
+}
+
+/** Whether a stalled download can pick up where it stopped. */
+const resumable = (id) => { const item = items.get(id); return !!item && item.canResume(); };
 
 function action(id, what) {
   const entry = allEntries().find((d) => d.id === id);
@@ -156,4 +183,4 @@ function clearPrivate() {
   changed();
 }
 
-module.exports = { attach, list, summary, action, clearPrivate };
+module.exports = { attach, list, summary, action, clearPrivate, get, resumable };

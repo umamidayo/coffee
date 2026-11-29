@@ -30,6 +30,9 @@ const settings = new Store('settings', {
   extensions: false,       // opt-in Chrome extension support (takes effect on restart)
   sleepMinutes: 30,
   restoreSession: true,
+  httpsFirst: true,        // load sites over https, warn before falling back to http
+  clearOnExit: false,      // forget history, cookies, cache and the downloads list when Coffee closes
+  askDownloadDir: false,   // ask where to save each download
   theme: { preset: 'coffee', custom: null, saved: [] },
   downloadDir: app.getPath('downloads'),
   windowBounds: null,

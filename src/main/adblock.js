@@ -183,12 +183,19 @@ ipcMain.handle('adblock:dom', (e, url, features) => {
   return r && r.active ? r.styles : '';
 });
 
-/** Install the blocking hooks on a session (normal or private). Idempotent. */
+// Electron allows one onBeforeRequest listener per session, so other request
+// rewrites (the HTTPS upgrade) run inside this one, before blocking.
+let preRequest = () => null;
+const setPreRequest = (fn) => { preRequest = fn; };
+
+/** Install the request hooks on a session (normal or private). Idempotent. */
 function attach(ses) {
   if (!ses || attached.has(ses)) return;
   attached.add(ses);
   ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => {
-    if (enabled && engine && !exempt(pageOf(d))) engine.onBeforeRequest(d, cb);
+    const pre = preRequest(d);
+    if (pre) cb(pre);
+    else if (enabled && engine && !exempt(pageOf(d))) engine.onBeforeRequest(d, cb);
     else cb({});
   });
   ses.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (d, cb) => {
@@ -231,4 +238,4 @@ async function setEnabled(session, on, blockedCb) {
   if (!refreshTimer) refreshTimer = setInterval(refresh, REFRESH_MS);
 }
 
-module.exports = { setEnabled, setExceptions, refresh, attach };
+module.exports = { setEnabled, setExceptions, refresh, attach, setPreRequest };

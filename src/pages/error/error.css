@@ -13,5 +13,9 @@ button {
   transition: transform .15s, filter .15s;
 }
 button:hover { filter: brightness(1.06); }
+button[hidden] { display: none; }
+button.quiet { margin-top: 10px; background: none; color: var(--muted); font-weight: 500; }
+button.quiet:hover { color: var(--text); filter: none; text-decoration: underline; }
+.cup.warn { color: var(--danger, #d9534f); }
 button:active { transform: scale(.97); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }

@@ -11,6 +11,34 @@
 
 module.exports = [
   {
+    version: '0.1.20',
+    date: '2026-11-29',
+    title: 'Downloads that come to you',
+    sections: [
+      {
+        heading: 'Downloads',
+        media: { src: 'media/download-drag.gif', alt: 'A finished download pops up under the download button and is dragged straight into a folder.' },
+        items: [
+          "When a download finishes, it pops up under the download button, ready to open with one click. No need to open the downloads list first.",
+          "Downloading several files in a row? Each one joins the popup as it finishes.",
+          "The popup tucks itself away after a few seconds (it stays while your pointer is over it). Anything you didn't open waits behind the download button, which glows and shows how many files are new.",
+          "Drag a finished file out of the downloads list straight into a folder, an email or a chat.",
+          "Prefer to pick the spot yourself? Turn on Ask where to save each file in Settings → Downloads.",
+          "A download that fails now tells you, and Try again picks up where it stopped when the site allows it.",
+        ],
+      },
+      {
+        heading: 'Safety & privacy',
+        items: [
+          "Opening a program or installer from the downloads list (like an .exe or .msi) now asks you first, so a stray click can't run it.",
+          "A site that tries to download several files at once has to ask first. Coffee remembers your answer for that site (but not in private windows).",
+          "Sites now open over a secure connection (HTTPS) whenever they support it. If one doesn't, Coffee tells you before loading it, so you can go back or continue. You can turn this off in Settings → Privacy.",
+          "New in Settings → Privacy: Clear data when Coffee closes. Each time you quit, Coffee forgets your history, cookies, site data and the downloads list.",
+        ],
+      },
+    ],
+  },
+  {
     version: '0.1.19',
     date: '2026-11-24',
     title: 'See every match at once',
@@ -103,54 +131,6 @@ module.exports = [
         items: [
           'Tabs on top with icons only now show a close button when you hover them.',
           'The ⋮ menu has "Show tab titles", the same switch as in Settings.',
-        ],
-      },
-    ],
-  },
-  {
-    version: '0.1.16',
-    date: '2026-11-20',
-    title: 'Little things that add up',
-    sections: [
-      {
-        heading: 'See where you are',
-        items: [
-          'Hover a link and its address appears in the bottom corner of the page, like other browsers. Rest on it a moment to see the whole address.',
-          'Rest the pointer on a tab to see its title, address and a preview of the page, so tabs from the same site are easy to tell apart.',
-          'Every toolbar button now says what it does, and its shortcut, when you hover it.',
-        ],
-      },
-      {
-        heading: 'Find your tabs',
-        items: [
-          'Search tabs (Ctrl+Shift+A) lists every open tab in every window. Type to filter, press Enter to switch.',
-          'The address bar offers "Switch to tab" when the page you\'re typing is already open.',
-        ],
-      },
-      {
-        heading: 'Split view and windows, always on',
-        items: [
-          'Multiple windows and split view no longer need turning on in Settings.',
-          'Right-click a link to open it in split view or in a new window.',
-        ],
-      },
-      {
-        heading: 'Handy shortcuts',
-        items: [
-          'Ctrl+Shift+C copies the page\'s address. Right-click a link and choose "Copy clean link" to leave out tracking bits.',
-          'Ctrl+M mutes a tab, Ctrl+Shift+PgUp/PgDn moves it, Ctrl+Shift+W closes the window.',
-          'Ctrl+Enter in the address bar turns a word into www.word.com. Shift+Delete removes a page from your history suggestions.',
-          'Ctrl+F starts with the text you selected on the page.',
-        ],
-      },
-      {
-        heading: 'Also',
-        items: [
-          'Duplicating a tab keeps its back and forward history. Middle-click Back, Forward or Reload to open that page in a new tab.',
-          'Double-click empty space in the side bar for a new tab.',
-          'Select an address on a page and right-click to go straight to it.',
-          'Popup shadows are no longer cut off.',
-          'A What\'s new page (Settings → About) tells you what changed in each version.',
         ],
       },
     ],

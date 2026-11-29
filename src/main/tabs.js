@@ -200,11 +200,13 @@ class Tab {
 
     on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
       // -3 = ERR_ABORTED (user navigated away / download started)
-      if (!isMainFrame || code === -3 || isInternal(url)) return;
+      if (!isMainFrame || isInternal(url)) return;
+      const insecure = mgr().hooks.httpsFallback(url, code);
+      if (code === -3 && !insecure) return;
       const err = new URL('coffee://error/');
-      err.searchParams.set('url', url);
-      err.searchParams.set('code', String(code));
-      err.searchParams.set('desc', desc);
+      err.searchParams.set('url', insecure || url);
+      err.searchParams.set('code', insecure ? 'https' : String(code));
+      err.searchParams.set('desc', insecure ? 'HTTPS_NOT_AVAILABLE' : desc);
       wc.loadURL(err.toString()).catch(() => {});
     });
 
@@ -232,7 +234,7 @@ class Tab {
     on('before-input-event', (e, input) => mgr().hooks.input(e, input, this));
     on('focus', () => mgr().hooks.pageFocus(this));
     // Clicking into the page ends the "keep the address bar focused" window.
-    on('before-mouse-event', (_e, mouse) => { if (mouse.type === 'mouseDown') this.urlbarUntil = 0; });
+    on('before-mouse-event', (_e, mouse) => { if (mouse.type === 'mouseDown') { this.urlbarUntil = 0; mgr().hooks.pageMouseDown(); } });
     on('zoom-changed', (_e, dir) => mgr().hooks.zoom(this, dir === 'in' ? 1 : -1));
 
     // Web content may not navigate to (or frame) coffee:// pages; only the

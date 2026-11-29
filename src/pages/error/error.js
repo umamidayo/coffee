@@ -16,6 +16,7 @@
     ERR_CERT_DATE_INVALID: ['Connection is not private', `The certificate for ${host} has expired.`],
     ERR_CERT_AUTHORITY_INVALID: ['Connection is not private', `The certificate for ${host} isn't trusted.`],
     ERR_BLOCKED_BY_CLIENT: ['Blocked by Coffee', 'This address is on an ad or tracker block list.'],
+    HTTPS_NOT_AVAILABLE: ['Secure connection not available', `${host} doesn't support a secure connection. Anyone on your network could see or change what you send to it, so don't enter passwords or payment details.`],
   };
   const key = desc.replace(/^net::/, '');
   const [title, detail] = code === 'crashed'
@@ -26,5 +27,16 @@
   document.getElementById('title').textContent = title;
   document.getElementById('detail').textContent = detail;
   document.getElementById('code').textContent = key || code;
-  document.getElementById('retry').onclick = () => window.coffee.send('nav:go', { url });
+  const retry = document.getElementById('retry');
+  if (code === 'https') {
+    // Going back is the safe default; continuing is the quieter choice.
+    retry.textContent = 'Go back';
+    retry.onclick = () => (history.length > 1 ? history.back() : window.coffee.send('nav:go', { url: 'coffee://newtab/' }));
+    const go = document.getElementById('proceed');
+    go.hidden = false;
+    go.onclick = () => window.coffee.send('https:allow', { url });
+    document.querySelector('.cup').classList.add('warn');
+  } else {
+    retry.onclick = () => window.coffee.send('nav:go', { url });
+  }
 })();

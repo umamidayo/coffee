@@ -11,7 +11,8 @@
   };
 
   const body = (n) => (n.sections || [])
-    .map((sec) => `${sec.heading ? `<h3>${esc(sec.heading)}</h3>` : ''}<ul>${(sec.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`)
+    .map((sec) => `${sec.heading ? `<h3>${esc(sec.heading)}</h3>` : ''}`
+      + `${sec.media ? `<img class="media" src="${esc(sec.media.src)}" alt="${esc(sec.media.alt || '')}" loading="lazy">` : ''}<ul>${(sec.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`)
     .join('');
 
   function render({ version, notes }) {

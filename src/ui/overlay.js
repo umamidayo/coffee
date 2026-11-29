@@ -257,7 +257,8 @@
       acts = `<button class="act" data-a="show" title="Show in folder">${Icons.folder}</button>`
         + `<button class="act" data-a="remove" title="Remove from list">${Icons.close}</button>`;
     } else {
-      acts = `<button class="act" data-a="remove" title="Remove from list">${Icons.close}</button>`;
+      acts = (/^https?:/i.test(d.url) ? `<button class="act" data-a="retry" title="Try again">${Icons.reload}</button>` : '')
+        + `<button class="act" data-a="remove" title="Remove from list">${Icons.close}</button>`;
     }
     const pct = d.total ? d.received / d.total : 0;
     const bar = d.state === 'progressing'
@@ -266,6 +267,11 @@
     r.innerHTML = `<div class="fi">${d.state === 'progressing' ? Icons.download : Icons.file}</div>`
       + `<div class="meta"><div class="name">${esc(d.filename)}</div><div class="status">${esc(dlStatus(d))}</div>${bar}</div>`
       + `<div class="acts">${acts}</div>`;
+    if (d.state === 'completed') {
+      // Main starts a native drag so the file can be dropped into Explorer or another app.
+      r.draggable = true;
+      r.ondragstart = (e) => { e.preventDefault(); api.send('downloads:drag', { id: d.id }); };
+    }
     r.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]');
       if (a) api.send('downloads:action', { id: d.id, what: a.dataset.a });
@@ -275,7 +281,12 @@
   }
 
   function renderDownloads(data, update) {
-    if (update && root.querySelector('.downloads')) {
+    const count = (...states) => data.items.filter((d) => states.includes(d.state)).length;
+    const n = data.items.length;
+    const title = !data.recent ? 'Downloads'
+      : count('completed') === n ? 'Download complete' : count('interrupted', 'cancelled') === n ? 'Download failed' : 'Recent downloads';
+    const shown = root.querySelector('.downloads');
+    if (update && shown && shown.dataset.title === title) {
       // Patch rows in place so progress updates don't restart animations.
       const list = root.querySelector('.dl-list');
       if (!list || !data.items.length) return renderDownloads(data, false);
@@ -290,7 +301,12 @@
       return;
     }
     const p = panel('downloads');
-    p.innerHTML = `<div class="dl-head"><h1>Downloads</h1><button class="icon-btn dl-folder" data-folder title="Open downloads folder" aria-label="Open downloads folder">${Icons.folder}</button>${data.items.length ? '<button class="link-btn" data-clear>Clear</button>' : ''}</div>`;
+    p.dataset.title = title;
+    if (data.recent) {
+      p.onmouseenter = () => api.send('downloads:hover', { on: true });
+      p.onmouseleave = () => api.send('downloads:hover', { on: false });
+    }
+    p.innerHTML = `<div class="dl-head"><h1>${title}</h1><button class="icon-btn dl-folder" data-folder title="Open downloads folder" aria-label="Open downloads folder">${Icons.folder}</button>${data.items.length && !data.recent ? '<button class="link-btn" data-clear>Clear</button>' : ''}</div>`;
     p.querySelector('[data-folder]').onclick = () => api.send('downloads:folder');
     if (!data.items.length) {
       p.insertAdjacentHTML('beforeend', `<div class="empty">${Icons.download}<span>No downloads yet</span></div>`);
@@ -300,7 +316,7 @@
     list.className = 'dl-list';
     data.items.forEach((d, i) => list.appendChild(dlRow(d, i, true)));
     p.appendChild(list);
-    p.querySelector('[data-clear]').onclick = () => api.send('downloads:action', { what: 'clear' });
+    if (!data.recent) p.querySelector('[data-clear]').onclick = () => api.send('downloads:action', { what: 'clear' });
   }
 
   // ---------- bookmark editor ----------
@@ -454,7 +470,7 @@
   // ---------- confirmation ----------
   function renderConfirm(data) {
     const p = panel('form');
-    p.innerHTML = `<h1>${Icons.trash}<span></span></h1><p></p>
+    p.innerHTML = `<h1>${Icons[data.icon] || Icons.trash}<span></span></h1><p></p>
       <div class="row"><button class="btn" id="cf-cancel">Cancel</button><button class="btn danger" id="cf-ok"></button></div>`;
     p.querySelector('h1 span').textContent = data.title;
     p.querySelector('p').textContent = data.message;

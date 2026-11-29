@@ -209,6 +209,15 @@ body.private-active #loading-bar .fill { background: linear-gradient(90deg, tran
 #downloads-btn.active .ring { opacity: 1; }
 #downloads-btn.indeterminate .ring circle { stroke-dasharray: 24 70; animation: spin 1s linear infinite; transform-origin: center; }
 #downloads-btn.bump > svg:not(.ring) { animation: bump .6s var(--spring); }
+#downloads-btn .badge {
+  position: absolute; right: 0; top: 1px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
+  font: 700 9px/14px var(--font); text-align: center; color: #fff; background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--bg); transform: scale(0); transition: transform .25s var(--spring);
+}
+#downloads-btn.unseen { color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 6px var(--accent-soft); animation: dl-glow 2s ease-in-out infinite; }
+#downloads-btn.unseen .badge { transform: none; }
+@keyframes dl-glow { 50% { box-shadow: 0 0 14px 3px var(--accent-soft), inset 0 0 0 1px var(--accent); } }
+@media (prefers-reduced-motion: reduce) { #downloads-btn.unseen { animation: none; } }
 @keyframes bump { 0% { transform: translateY(-6px); opacity: .3; } 100% { transform: none; opacity: 1; } }
 
 /* Extension toolbar actions */

@@ -541,7 +541,17 @@
     ring.style.strokeDashoffset = d.active > 0 && d.progress >= 0 ? String(94.25 * (1 - d.progress)) : '94.25';
   }
   api.on('downloads', applyDownloads);
+  // Finished files the user hasn't looked at: the button glows with their count.
+  const dlBadge = el('span', 'badge');
+  dlBtn.appendChild(dlBadge);
+  api.on('downloads:unseen', ({ count }) => {
+    dlBtn.classList.toggle('unseen', count > 0);
+    dlBadge.textContent = count > 9 ? '9+' : String(count);
+    dlBtn.title = count ? `Downloads (Ctrl+J) · ${count} new` : 'Downloads (Ctrl+J)';
+    dlBtn.setAttribute('aria-label', count ? `Downloads, ${count} new` : 'Downloads');
+  });
   api.on('downloads:started', () => {
+    api.send('downloads:rect', { rect: rectOf(dlBtn) }); // lets the panel pop open on completion
     dlBtn.classList.remove('bump');
     void dlBtn.offsetWidth;
     dlBtn.classList.add('bump');
