@@ -34,7 +34,6 @@
      *   api          window.coffee
      *   orientation  'vertical' | 'horizontal'
      *   titles       show titles next to icons
-     *   activateOn   'pointerdown' (instant) | 'click' (lets you drag first)
      *   onHover(node), onLeave()   optional tooltip hooks
      *   canTear      tabs dragged away from the strip go to split view, another window or a new one (default on)
      *   hoverCards   show a card (title, address, preview) when the pointer rests on a tab (default on)
@@ -43,7 +42,6 @@
       this.root = root;
       this.api = opts.api;
       this.vertical = opts.orientation !== 'horizontal';
-      this.activateOn = opts.activateOn || 'pointerdown';
       this.onHover = opts.onHover || (() => {});
       this.onLeave = opts.onLeave || (() => {});
       this.canTear = opts.canTear !== false;
@@ -308,15 +306,14 @@
       n.addEventListener('pointerdown', (e) => {
         this.hideCard();
         if (e.target.closest('.tab-close') || e.button !== 0) return;
-        if (this.activateOn === 'pointerdown') this.activate(id());
+        n._dragged = false;
         this.drag = { node: n, id: id(), x0: e.clientX, y0: e.clientY, grab: this.client(e) - this.start(n), active: false, pointer: e.pointerId };
       });
-      if (this.activateOn === 'click') {
-        n.addEventListener('click', (e) => {
-          if (e.target.closest('.tab-close') || n._dragged) { n._dragged = false; return; }
-          this.activate(id());
-        });
-      }
+      // On release, not on press: dragging a tab to reorder it doesn't open it.
+      n.addEventListener('click', (e) => {
+        if (n._dragged || e.target.closest('.tab-close, .audio')) return;
+        this.activate(id());
+      });
       // detail > 1: the 2nd click of a double-click lands on the neighbour that slid into place; don't close it too.
       n.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); if (e.detail < 2) this.api.send('tab:close', { id: id() }); } });
       n.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });

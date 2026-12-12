@@ -75,7 +75,7 @@
 }
 .tab .audio svg { width: 10px; height: 10px; }
 .tab.audible .audio, .tab.muted .audio { display: grid; }
-.tab.muted .audio { color: var(--muted); }
+.tab.muted .audio { color: var(--danger); }
 
 .tab-title {
   display: none; flex: 1; min-width: 0; font-size: 12.5px;

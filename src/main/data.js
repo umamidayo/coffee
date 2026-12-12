@@ -25,6 +25,8 @@ const settings = new Store('settings', {
   homePage: '',            // address the Home button / Alt+Home opens ('' = the new tab page)
   showHome: false,         // Home button in the toolbar
   newtabShortcuts: true,   // shortcut tiles on the new tab page
+  newtab: {},              // how the new tab page looks (defaults in newtab.js)
+  reminderSound: 'chime',  // the sound picked last, for the next reminder
   hiddenShortcuts: [],     // hosts removed from the new tab page
   onboarded: false,        // finished (or skipped) the welcome setup
   extensions: false,       // opt-in Chrome extension support (takes effect on restart)
@@ -35,6 +37,9 @@ const settings = new Store('settings', {
   askDownloadDir: false,   // ask where to save each download
   theme: { preset: 'coffee', custom: null, saved: [] },
   downloadDir: app.getPath('downloads'),
+  shotDir: '',             // where screenshots are saved; '' = with other images
+  shotType: 'png',         // or 'jpg'
+  downloadDirs: {},        // folders for kinds of files: { image: path, ... } (see file-types.js)
   windowBounds: null,
   maximized: false,
   permissions: {},

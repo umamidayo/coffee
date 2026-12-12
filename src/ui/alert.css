@@ -1,0 +1,38 @@
+/* The reminder card (WIDTH in alerts.js). */
+html, body { background: transparent !important; overflow: hidden; user-select: none; }
+#cards { padding: 26px 22px; display: flex; flex-direction: column; gap: 10px; }
+.card {
+  padding: 15px; border-radius: 16px; background: var(--raised); color: var(--text);
+  box-shadow: 0 10px 22px -8px rgb(0 0 0 / .55), 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: card-in .6s cubic-bezier(.2, 1.5, .4, 1) both;
+}
+@keyframes card-in { from { transform: translateY(-24px) scale(.92); opacity: 0; } }
+.card.out { animation: card-out .24s ease-in both; pointer-events: none; }
+@keyframes card-out { to { transform: translateX(20px) scale(.95); opacity: 0; } }
+.top { display: flex; gap: 13px; align-items: flex-start; }
+.top > div:last-child { flex: 1; min-width: 0; }
+.top b { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.top p { margin: 2px 0 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bell { position: relative; width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.bell svg { width: 21px; height: 21px; transform-origin: 50% 12%; animation: swing 2.6s .4s ease-in-out 4; }
+@keyframes swing {
+  0%, 50%, 100% { transform: rotate(0); }
+  6% { transform: rotate(20deg); } 14% { transform: rotate(-17deg); } 22% { transform: rotate(13deg); }
+  30% { transform: rotate(-9deg); } 38% { transform: rotate(5deg); }
+}
+.bell::before, .bell::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; animation: ring 2.6s .4s ease-out 4; }
+.bell::after { animation-delay: .75s; }
+@keyframes ring { 0% { transform: scale(1); opacity: .8; } 45%, 100% { transform: scale(1.75); opacity: 0; } }
+.acts { display: flex; gap: 8px; }
+.acts button {
+  flex: 1; height: 34px; border: 0; border-radius: 10px; background: var(--hover); font-weight: 500; white-space: nowrap;
+  transition: background .15s; animation: btn-in .4s .3s var(--ease) backwards;
+}
+.acts button:nth-child(2) { animation-delay: .38s; }
+.acts button:nth-child(3) { animation-delay: .46s; }
+@keyframes btn-in { from { transform: translateY(8px); opacity: 0; } }
+.acts button:hover { background: var(--press); }
+.acts .pri { background: var(--accent); color: var(--on-accent); }
+.acts .pri:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.acts button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.more { text-align: center; color: var(--text); font-size: 12px; padding: 5px; border-radius: 9px; background: var(--raised); }

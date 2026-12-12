@@ -11,7 +11,7 @@ body.open #backdrop { opacity: 1; }
 body.closing #backdrop { opacity: 0; transition-duration: .14s; }
 
 #frame {
-  position: absolute; border-radius: 14px; overflow: hidden;
+  position: absolute; border-radius: 16px; overflow: hidden;
   background: var(--raised);
   box-shadow: 0 30px 80px -20px rgb(0 0 0 / .65), 0 8px 24px -8px rgb(0 0 0 / .35), 0 0 0 1px var(--line);
   opacity: 0; transform: translateY(10px) scale(.985);
@@ -20,17 +20,12 @@ body.closing #backdrop { opacity: 0; transition-duration: .14s; }
 body.open #frame { opacity: 1; transform: none; }
 body.closing #frame { opacity: 0; transform: scale(.97); transition: opacity .12s, transform .14s var(--ease); }
 
-#bar { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 6px 0 6px; }
-#what { margin-left: 4px; }
-#bar .nav { min-width: 30px; width: 30px; padding: 0; }
-#bar .nav:disabled { opacity: .35; pointer-events: none; }
-#reload { margin-right: 6px; }
-#ico { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--muted); }
+#bar { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px; }
+#back[hidden] { display: none; }
+#ico { width: 18px; height: 18px; margin-left: 4px; flex: none; display: grid; place-items: center; color: var(--muted); }
 #ico img { width: 16px; height: 16px; border-radius: 3px; }
 #ico svg { width: 16px; height: 16px; }
-#what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
-#title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#host { color: var(--muted); font-size: 12px; white-space: nowrap; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+#what { flex: 1; min-width: 0; margin-left: 4px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .act {
   height: 30px; min-width: 30px; padding: 0 8px; border: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;

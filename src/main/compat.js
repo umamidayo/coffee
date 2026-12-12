@@ -6,10 +6,15 @@
 // presents a clean Chrome user agent everywhere (Electron/app tokens removed),
 // and on Google's sign-in pages that disguise is exactly what gets rejected,
 // as is a Firefox disguise. The honest identity passes: Electron's own,
-// unmodified user agent with Chromium's own client hints. So on Google's
+// unmodified user agent, and no client hint headers. So on Google's
 // sign-in hosts only, Coffee says what it really is. Every other site keeps
 // the normal Chrome identity. See https://github.com/stablyai/orca/pull/36519
 // for measurements of each variant.
+//
+// Client hints: Chromium sends sec-ch-ua headers with every secure request, but
+// Electron leaves them out while still telling pages about them (through
+// navigator.userAgentData). Bot checks such as Cloudflare's notice that and get
+// stuck on "Verify you are human", so Coffee adds them, saying what pages see.
 const path = require('path');
 const { app, ipcMain } = require('electron');
 
@@ -20,16 +25,33 @@ function hostOf(url) {
   try { return new URL(url).hostname; } catch { return ''; }
 }
 
+// Chromium's own brand list: its name plus a made-up one that changes with each
+// version (GetGreasedUserAgentBrandVersion in Chromium's user_agent_utils.cc).
+// scripts/test-client-hints.js checks it against the running Chromium.
+const major = parseInt(process.versions.chrome, 10);
+const odd = [' ', '(', ':', '-', '.', '/', ')', ';', '=', '?', '_'];
+const brands = [
+  `"Not${odd[major % 11]}A${odd[(major + 1) % 11]}Brand";v="${['8', '99', '24'][major % 3]}"`,
+  `"Chromium";v="${major}"`,
+];
+if (major % 2) brands.reverse();
+const CLIENT_HINTS = {
+  'sec-ch-ua': brands.join(', '),
+  'sec-ch-ua-mobile': '?0',
+  'sec-ch-ua-platform': '"Windows"', // the only system Coffee is built for
+};
+
 const sessions = new Set();
 let honestUA = '';
 
-/** Install the sign-in fixes on a session (normal or private). Idempotent. */
+/** Install the request and page fixes on a session (normal or private). Idempotent. */
 function attach(ses) {
   if (sessions.has(ses)) return;
   sessions.add(ses);
-  ses.webRequest.onBeforeSendHeaders({ urls: [...SIGNIN_HOSTS].map((h) => `https://${h}/*`) }, (details, callback) => {
+  ses.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, callback) => {
     const headers = details.requestHeaders;
-    headers['User-Agent'] = honestUA; // client hints are left as Chromium sends them
+    if (SIGNIN_HOSTS.has(hostOf(details.url))) headers['User-Agent'] = honestUA;
+    else Object.assign(headers, CLIENT_HINTS);
     callback({ requestHeaders: headers });
   });
   ses.registerPreloadScript({ type: 'frame', filePath: PRELOAD });
@@ -77,4 +99,4 @@ async function recoverSignin(ses, wc) {
   wc.loadURL(restart).catch(() => {});
 }
 
-module.exports = { setup, attach, SIGNIN_HOSTS };
+module.exports = { setup, attach, SIGNIN_HOSTS, CLIENT_HINTS };

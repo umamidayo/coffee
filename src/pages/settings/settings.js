@@ -3,6 +3,7 @@
   const api = window.coffee;
   const $ = (id) => document.getElementById(id);
   const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>';
   let s = null;
 
   const set = (key, value) => api.send('settings:set', { key, value });
@@ -25,12 +26,20 @@
     home: svg('<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V19h12V9.5"/>'),
     search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
     shield: svg('<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/>'),
+    lock: svg('<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
     bolt: svg('<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>'),
     download: svg('<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>'),
     import: svg('<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M4 12h11"/><path d="M11 8l4 4-4 4"/>'),
     globe: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5z"/>'),
     puzzle: svg('<path d="M9 4.5a2 2 0 0 1 4 0V6h3.5a1.5 1.5 0 0 1 1.5 1.5V11h-1.5a2 2 0 0 0 0 4H18v3.5a1.5 1.5 0 0 1-1.5 1.5H13v-1.5a2 2 0 0 0-4 0V20H5.5A1.5 1.5 0 0 1 4 18.5V15h1.5a2 2 0 0 0 0-4H4V7.5A1.5 1.5 0 0 1 5.5 6H9z"/>'),
     info: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/>'),
+  };
+  const TYPE_ICONS = {
+    image: svg('<rect x="4" y="4.5" width="16" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.4"/><path d="M4.5 16.5l4-4 3.5 3.5 3-3 4.5 4.5"/>'),
+    music: svg('<circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/><path d="M9.5 17.5V6.5l10-2v11"/>'),
+    video: svg('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M10 9.3v5.4l4.6-2.7z"/>'),
+    document: svg('<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h6"/>'),
+    archive: svg('<rect x="4" y="4.5" width="16" height="4.5" rx="1.2"/><path d="M5.5 9v8.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V9M10 12.5h4"/>'),
   };
   const links = [...document.querySelectorAll('#navLinks a')];
   for (const a of links) a.insertAdjacentHTML('afterbegin', NAV_ICONS[a.dataset.i] || '');
@@ -73,9 +82,12 @@
   // Search: show only matching rows (and sections whose topic matches)
   // =====================================================================
   const search = $('search');
+  const folds = [...document.querySelectorAll('.fold')];
+  let openBefore = null; // which groups were open before searching
   search.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
     let any = false;
+    if (q && !openBefore) openBefore = folds.filter((f) => f.open);
     for (const sec of sections) {
       const topic = `${sec.querySelector('h2').textContent} ${sec.dataset.keywords || ''}`.toLowerCase();
       const topicHit = !!q && topic.includes(q);
@@ -87,6 +99,17 @@
         r.style.display = hit ? '' : 'none';
         if (hit) rowHit = true;
       }
+      // A group opens when the match is inside it. When only its title matches, it shows everything.
+      for (const f of sec.querySelectorAll('.fold')) {
+        const [head, ...inner] = f.querySelectorAll('.row');
+        const inside = !!q && [...f.children].some((c) => c !== head && c.textContent.toLowerCase().includes(q));
+        const hit = !q || topicHit || inside || head.textContent.toLowerCase().includes(q);
+        f.style.display = hit ? '' : 'none';
+        head.style.display = '';
+        if (!inside) for (const r of inner) r.style.display = '';
+        f.open = q ? inside : openBefore ? openBefore.includes(f) : f.open;
+        if (hit) rowHit = true;
+      }
       // Sections without rows (none) or with the theme grid count as topic-only.
       const show = !q || topicHit || rowHit;
       sec.hidden = !show;
@@ -94,6 +117,7 @@
       const link = links.find((a) => a.getAttribute('href') === `#${sec.id}`);
       if (link) link.classList.toggle('dim', !show);
     }
+    if (!q) openBefore = null;
     $('noResults').hidden = any;
     $('noResults').querySelector('span').textContent = search.value.trim();
     if (q) window.scrollTo({ top: 0 });
@@ -200,6 +224,7 @@
     wrap.textContent = '';
     const current = s.theme.preset;
     const saved = s.theme.saved || [];
+    $('themeNow').textContent = (editing() || s.presets.find((p) => p.id === current) || { name: 'Custom' }).name;
     for (const p of s.presets) {
       const b = document.createElement('button');
       b.className = `theme${current === p.id ? ' on' : ''}`;
@@ -442,28 +467,74 @@
     $('downloadDir').textContent = s.downloadDir;
     $('aboutLine').textContent = `Coffee ${s.version} · Chromium ${s.chrome} · Electron ${s.electron}`;
     renderExceptions();
+    renderTypeDirs();
+    renderPermissions();
     renderExtensions();
     renderThemes();
     renderUpdate();
   }
 
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
   // ---- ad blocker exceptions ----
   function renderExceptions() {
     const list = s.adblockExceptions || [];
     $('exceptionsRow').hidden = !list.length;
-    $('exceptionsInfo').textContent = list.length
-      ? `Ads and trackers are allowed on ${list.length} site${list.length === 1 ? '' : 's'}`
-      : 'Sites where ads and trackers are allowed';
+    $('exceptionsInfo').textContent = list.length ? plural(list.length, 'site') : 'None yet';
     const box = $('exceptionList');
     box.textContent = '';
     for (const site of list) {
       const chip = Object.assign(document.createElement('span'), { className: 'chip' });
       const x = Object.assign(document.createElement('button'), { textContent: '×', title: `Block ads on ${site} again` });
       x.setAttribute('aria-label', `Remove ${site}`);
-      x.onclick = () => api.send('adblock:allow', { site, allow: false });
+      x.onclick = async () => {
+        if (await confirmDialog({ title: `Remove ${site}?`, text: 'Coffee will block ads and trackers there again.', ok: 'Remove' })) api.send('adblock:allow', { site, allow: false });
+      };
       chip.append(site, x);
       box.appendChild(chip);
     }
+  }
+
+  // ---- folders by file type ----
+  function renderTypeDirs() {
+    const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+    const folder = (dir) => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
+    const on = s.downloadDirs.filter((t) => t.dir);
+    $('typeDirsInfo').textContent = on.length ? on.map((t) => `${t.name} → ${folder(t.dir)}`).join(' · ') : 'Everything goes to the folder above';
+    $('typeDirs').replaceChildren(...s.downloadDirs.map(({ id, name, hint, dir }) => {
+      const choose = el('button', { className: 'btn', textContent: dir ? 'Change' : 'Choose', onclick: () => api.invoke('downloads:choose-dir', { type: id }) });
+      choose.setAttribute('aria-label', `${dir ? 'Change' : 'Choose'} folder for ${name}`);
+      const off = el('button', { className: 'mini', title: 'Stop using this folder', innerHTML: CROSS, disabled: !dir, onclick: async () => {
+        if (!await confirmDialog({ title: `Stop using this folder for ${name.toLowerCase()}?`, text: 'New ones go to your main download folder. Files already saved stay where they are.', ok: 'Remove' })) return;
+        set('downloadDirOff', id);
+      } });
+      off.setAttribute('aria-label', `Stop using a folder for ${name}`);
+      return el('div', { className: `row type-dir${dir ? ' on' : ''}` },
+        el('i', { className: 'type-ico', innerHTML: TYPE_ICONS[id] }),
+        el('div', { className: 'txt' }, el('b', { textContent: name }), el('span', { textContent: dir || hint, title: dir })), choose, off);
+    }));
+  }
+
+  // ---- site permissions ----
+  function renderPermissions() {
+    const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+    const rows = s.permissions.map(({ key, site, what, allow }) => {
+      const choice = el('select', { onchange: () => api.send('permission:set', { key, allow: choice.value === 'allow' }) },
+        new Option('Allow', 'allow', false, allow), new Option('Block', 'block', false, !allow));
+      choice.setAttribute('aria-label', `${site}: ${what}`);
+      const remove = el('button', { className: 'btn', textContent: 'Remove', onclick: async () => {
+        if (!await confirmDialog({ title: `Remove this answer for ${site}?`, text: `${what[0].toUpperCase() + what.slice(1)}: ${allow ? 'allowed' : 'blocked'} now. The site can ask you again.`, ok: 'Remove' })) return;
+        api.send('permission:set', { key, allow: null });
+        toast(`${site} can ask again`);
+      } });
+      remove.setAttribute('aria-label', `Remove ${site}: ${what}`);
+      return el('div', { className: 'row' },
+        el('div', { className: 'txt' }, el('b', { textContent: site }), el('span', { textContent: what[0].toUpperCase() + what.slice(1) })), choice, remove);
+    });
+    const allowed = rows.length && s.permissions.filter((p) => p.allow).length;
+    $('permissionsInfo').textContent = rows.length
+      ? `${plural(new Set(s.permissions.map((p) => p.site)).size, 'site')} · ${allowed} allowed, ${rows.length - allowed} blocked` : 'None yet';
+    $('permissionList').replaceChildren(...(rows.length ? rows : [el('div', { className: 'row' }, el('div', { className: 'txt' }, el('span', { textContent: 'No site has been allowed or blocked yet.' })))]));
   }
 
   const siteOf = (id) => $(id).value.trim();
@@ -482,9 +553,10 @@
   }
 
   const RANGE_TEXT = { today: 'today', yesterday: 'yesterday', '3days': 'the last 3 days', '7days': 'the last 7 days', all: 'all time' };
-  function clearSiteField(inputId, channel, done) {
+  async function clearSiteField(inputId, channel, ask, done) {
     const site = siteOf(inputId);
     if (!site) { $(inputId).focus(); return; }
+    if (!await confirmDialog({ ...ask(site), ok: 'Clear' })) return;
     api.send(channel, { site });
     $(inputId).value = '';
     toast(done(site));
@@ -560,6 +632,7 @@
   $('homePageInput').onkeydown = (e) => { if (e.key === 'Enter') saveHomePage(); };
   $('runSetup').onclick = () => { location.href = 'coffee://welcome/'; };
   $('notesBtn').onclick = () => api.send('whatsnew:open');
+  $('customizeNewtab').onclick = () => api.send('nav:go', { url: 'coffee://newtab/?customize', newTab: true });
   $('newtabShortcuts').onchange = (e) => set('newtabShortcuts', e.target.checked);
   $('restoreShortcuts').onclick = () => { api.send('shortcuts:restore'); toast('Shortcuts restored'); };
   $('restoreSession').onchange = (e) => set('restoreSession', e.target.checked);
@@ -568,20 +641,26 @@
   $('askDownloadDir').onchange = (e) => set('askDownloadDir', e.target.checked);
   $('adblock').onchange = (e) => set('adblock', e.target.checked);
   $('sleepMinutes').onchange = (e) => set('sleepMinutes', Number(e.target.value));
-  $('clearHistory').onclick = () => {
+  $('clearHistory').onclick = async () => {
     const range = $('historyRange').value;
+    if (!await confirmDialog({ title: `Clear history for ${RANGE_TEXT[range] || range}?`, text: "You can't undo this.", ok: 'Clear' })) return;
     api.send('history:clear-range', { range });
     toast(`History cleared for ${RANGE_TEXT[range] || range}`);
     setTimeout(refreshSiteLists, 400);
   };
-  $('clearHistorySite').onclick = () => clearSiteField('historySiteInput', 'history:clear-site', (site) => `History cleared for ${site}`);
-  $('clearCookieSite').onclick = () => clearSiteField('cookieSiteInput', 'cookies:clear-site', (site) => `Cookies and site data cleared for ${site}`);
+  $('clearHistorySite').onclick = () => clearSiteField('historySiteInput', 'history:clear-site', (site) => ({ title: `Clear history for ${site}?`, text: "Includes its subdomains. You can't undo this." }), (site) => `History cleared for ${site}`);
+  $('clearCookieSite').onclick = () => clearSiteField('cookieSiteInput', 'cookies:clear-site', (site) => ({ title: `Clear cookies and site data for ${site}?`, text: "You'll be signed out of it. You can't undo this." }), (site) => `Cookies and site data cleared for ${site}`);
   $('historySiteInput').onkeydown = (e) => { if (e.key === 'Enter') $('clearHistorySite').click(); };
   $('cookieSiteInput').onkeydown = (e) => { if (e.key === 'Enter') $('clearCookieSite').click(); };
   $('exceptionAdd').onclick = addException;
   $('exceptionInput').onkeydown = (e) => { if (e.key === 'Enter') addException(); };
   $('viewHistory').onclick = () => { location.href = 'coffee://history/'; };
-  $('clearData').onclick = () => { api.send('data:clear'); toast('Cookies and site data cleared'); setTimeout(refreshSiteLists, 400); };
+  $('clearData').onclick = async () => {
+    if (!await confirmDialog({ title: 'Clear all cookies and site data?', text: "You'll be signed out of most sites. You can't undo this.", ok: 'Clear all' })) return;
+    api.send('data:clear');
+    toast('Cookies and site data cleared');
+    setTimeout(refreshSiteLists, 400);
+  };
   $('makeDefault').onclick = () => { api.send('browser:set-default'); };
   api.on('browser', renderDefaultBrowser);
   const checkDefaultBrowser = async () => renderDefaultBrowser(await api.invoke('browser:default'));

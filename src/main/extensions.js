@@ -15,6 +15,7 @@ const PARTITION = 'persist:web';
 let api = null;     // ElectronChromeExtensions instance
 let store = null;   // electron-chrome-web-store module
 let ses = null;
+let telling = false; // we're telling the library what our tabs did (see tell)
 
 /**
  * @param {object} o
@@ -40,11 +41,15 @@ async function init(o) {
       tab.ensureView();
       return [tab.wc, tab.mgr.win];
     },
+    // These two are for extensions switching to or closing a tab. The library
+    // also calls them back when we report something; that must change nothing.
     selectTab(wc) {
+      if (telling) return;
       const tab = o.findTab(wc);
       if (tab) tab.mgr.activate(tab.id);
     },
     removeTab(wc) {
+      if (telling) return;
       const tab = o.findTab(wc);
       if (tab) tab.mgr.close(tab.id);
     },
@@ -71,18 +76,27 @@ async function init(o) {
 
   // Register tabs that already exist.
   for (const w of o.windows()) {
-    for (const t of w.tabs.tabs) if (t.wc && !t.private) api.addTab(t.wc, w.win);
+    for (const t of w.tabs.tabs) tabCreated(t, w.win);
   }
-  const cur = o.tabs().active;
-  if (cur && cur.wc && !cur.private) api.selectTab(cur.wc);
   return api;
 }
 
 const ready = () => !!api;
 
-function tabCreated(tab, win) { if (api && tab.wc && !tab.private) api.addTab(tab.wc, win); }
-function tabSelected(tab) { if (api && tab.wc && !tab.private) api.selectTab(tab.wc); }
-function tabRemoved(tab) { if (api && tab.wc && !tab.private) { try { api.removeTab(tab.wc); } catch { /* already gone */ } } }
+/** Report something about `tab` to the library, ignoring what it calls back meanwhile. */
+function tell(tab, fn) {
+  if (!api || !tab || !tab.wc || tab.private) return;
+  telling = true;
+  try { fn(tab.wc); } finally { telling = false; }
+}
+
+function tabCreated(tab, win) {
+  tell(tab, (wc) => api.addTab(wc, win));
+  // The library takes every new page for the active tab: name the real one.
+  if (tab.mgr.active !== tab) tabSelected(tab.mgr.active);
+}
+function tabSelected(tab) { tell(tab, (wc) => api.selectTab(wc)); }
+function tabRemoved(tab) { try { tell(tab, (wc) => api.removeTab(wc)); } catch { /* already gone */ } }
 
 /** Extension items for a page's context menu: [{ label, action }]. */
 function contextMenuItems(wc, params) {

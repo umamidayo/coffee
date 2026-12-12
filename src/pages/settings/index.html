@@ -23,6 +23,7 @@
         <a href="#home-page" data-i="home">Home page</a>
         <a href="#search-engine" data-i="search">Search</a>
         <a href="#privacy" data-i="shield">Privacy</a>
+        <a href="#permissions" data-i="lock">Site permissions</a>
         <a href="#default-browser" data-i="globe">Default browser</a>
         <a href="#startup" data-i="bolt">Startup &amp; performance</a>
         <a href="#downloads" data-i="download">Downloads</a>
@@ -36,6 +37,10 @@
       <!-- Appearance -->
       <section id="appearance" data-keywords="theme colors dark light custom accent gradient two-tone frame edit delete rename bookmarks bar button menu minimal look">
         <header><h2>Appearance</h2><p>Colors, themes and the bookmarks bar.</p></header>
+        <div class="card">
+          <details class="fold">
+            <summary class="row"><i class="theme-dot" aria-hidden="true"></i><div class="txt"><b>Theme</b><span id="themeNow"></span></div><svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <div class="fold-body">
         <div class="themes" id="themes"></div>
         <!-- Editor for your own themes: shown while one of them is the active theme. -->
         <div class="custom" id="custom" hidden>
@@ -73,7 +78,8 @@
           </div>
           <p class="hint">Changes apply as you make them and are saved automatically. Coffee works out every other shade from these colors.</p>
         </div>
-        <div class="card">
+            </div>
+          </details>
           <div class="row">
             <div class="txt"><b>Show bookmarks bar</b><span>Appears under the address bar once you have bookmarks · Ctrl+Shift+B</span></div>
             <label class="switch"><input type="checkbox" id="bookmarksBar"><i></i></label>
@@ -108,11 +114,15 @@
       </section>
 
       <!-- New tab page -->
-      <section id="newtab" data-keywords="new tab page home shortcuts clock">
+      <section id="newtab" data-keywords="new tab page home shortcuts clock background wallpaper video notes reminders customize search box greeting">
         <header><h2>New tab page</h2><p>What you see when you open a new tab.</p></header>
         <div class="card">
           <div class="row">
-            <div class="txt"><b>Show shortcuts</b><span>Your bookmarks and most-visited sites under the clock. Off shows just the time and date</span></div>
+            <div class="txt"><b>Make it yours</b><span>Background, clock, your own shortcuts, notes and reminders</span></div>
+            <button class="btn" id="customizeNewtab">Customize</button>
+          </div>
+          <div class="row">
+            <div class="txt"><b>Show shortcuts</b><span>Your bookmarks and most-visited sites, or your own picks, under the clock</span></div>
             <label class="switch"><input type="checkbox" id="newtabShortcuts"><i></i></label>
           </div>
           <div class="row">
@@ -157,14 +167,17 @@
             <div class="txt"><b>Block ads &amp; trackers</b><span id="blocked"></span></div>
             <label class="switch"><input type="checkbox" id="adblock"><i></i></label>
           </div>
-          <div class="row">
-            <div class="txt"><b>Ad blocker exceptions</b><span id="exceptionsInfo">Sites where ads and trackers are allowed</span></div>
-            <input class="site-input" id="exceptionInput" type="text" placeholder="example.com" spellcheck="false" autocomplete="off">
-            <button class="btn" id="exceptionAdd">Add</button>
-          </div>
-          <div class="row chips-row" id="exceptionsRow" hidden>
-            <div class="chips" id="exceptionList"></div>
-          </div>
+          <details class="fold">
+            <summary class="row"><div class="txt"><b>Ad blocker exceptions</b><span id="exceptionsInfo"></span></div><svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <div class="row">
+              <div class="txt"><span>Sites where ads and trackers are allowed</span></div>
+              <input class="site-input" id="exceptionInput" type="text" placeholder="example.com" spellcheck="false" autocomplete="off" aria-label="Site to allow ads on">
+              <button class="btn" id="exceptionAdd">Add</button>
+            </div>
+            <div class="row chips-row" id="exceptionsRow" hidden>
+              <div class="chips" id="exceptionList"></div>
+            </div>
+          </details>
           <div class="row">
             <div class="txt"><b>Always use secure connections</b><span>Open sites over HTTPS, and warn before loading one that doesn't support it</span></div>
             <label class="switch"><input type="checkbox" id="httpsFirst"><i></i></label>
@@ -177,6 +190,8 @@
             <div class="txt"><b>Browsing history</b><span>Used for address bar suggestions and new tab shortcuts · Ctrl+H</span></div>
             <button class="btn" id="viewHistory">View</button>
           </div>
+          <details class="fold">
+            <summary class="row"><div class="txt"><b>Clear browsing data</b><span>History, cookies and site data</span></div><svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
           <div class="row">
             <div class="txt"><b>Clear history</b><span id="historyClearInfo">Choose how far back to clear</span></div>
             <select id="historyRange">
@@ -204,8 +219,21 @@
             <div class="txt"><b>All cookies &amp; site data</b><span>Signs you out of most sites</span></div>
             <button class="btn danger" id="clearData">Clear all</button>
           </div>
+          </details>
         </div>
         <p class="note">Tip: press Ctrl+Shift+N for a private tab. Nothing from it is saved after you close it.</p>
+      </section>
+
+      <!-- Site permissions -->
+      <section id="permissions" data-keywords="site permissions allow block ask pop-ups popups camera microphone location notifications clipboard screen downloads reset undo revoke">
+        <header><h2>Site permissions</h2><p>What you've allowed or blocked when a site asked.</p></header>
+        <div class="card">
+          <details class="fold">
+            <summary class="row"><div class="txt"><b>Saved answers</b><span id="permissionsInfo"></span></div><svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <div id="permissionList"></div>
+          </details>
+        </div>
+        <p class="note">Remove an answer and the site can ask again. A page that's already open may need a reload.</p>
       </section>
 
       <!-- Default browser -->
@@ -221,7 +249,7 @@
       </section>
 
       <!-- Startup & performance -->
-      <section id="startup" data-keywords="startup restore session sleep tabs memory performance">
+      <section id="startup" data-keywords="startup restore session sleep timer keep active tabs memory performance">
         <header><h2>Startup &amp; performance</h2><p>What opens when Coffee starts, and keeping it fast.</p></header>
         <div class="card">
           <div class="row">
@@ -229,7 +257,7 @@
             <label class="switch"><input type="checkbox" id="restoreSession"><i></i></label>
           </div>
           <div class="row">
-            <div class="txt"><b>Put inactive tabs to sleep</b><span>Frees memory and CPU; sleeping tabs reload when you open them</span></div>
+            <div class="txt"><b>Put inactive tabs to sleep</b><span>Frees memory and CPU; sleeping tabs reload when you open them. To keep one awake, right-click it and choose Keep active</span></div>
             <select id="sleepMinutes">
               <option value="0">Never</option>
               <option value="5">After 5 minutes</option>
@@ -237,19 +265,25 @@
               <option value="30">After 30 minutes</option>
               <option value="60">After 1 hour</option>
               <option value="120">After 2 hours</option>
+              <option value="240">After 4 hours</option>
+              <option value="480">After 8 hours</option>
             </select>
           </div>
         </div>
       </section>
 
       <!-- Downloads -->
-      <section id="downloads" data-keywords="downloads folder save location ask save as choose">
+      <section id="downloads" data-keywords="downloads folder save location ask save as choose file type images pictures music videos documents zip sort organize">
         <header><h2>Downloads</h2><p>Where downloaded files go.</p></header>
         <div class="card">
           <div class="row">
             <div class="txt"><b>Save files to</b><span id="downloadDir"></span></div>
             <button class="btn" id="changeDir">Change</button>
           </div>
+          <details class="fold">
+            <summary class="row"><div class="txt"><b>Folders by file type</b><span id="typeDirsInfo"></span></div><svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <div id="typeDirs"></div>
+          </details>
           <div class="row">
             <div class="txt"><b>Ask where to save each file</b><span>Choose a folder and name every time you download</span></div>
             <label class="switch"><input type="checkbox" id="askDownloadDir"><i></i></label>

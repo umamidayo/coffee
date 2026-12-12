@@ -62,9 +62,7 @@ function uniquePath(dir, filename) {
 function attach(ses, getDir, notify, onStart, { private: priv = false, onDone = () => {}, ask = () => false } = {}) {
   onChange = notify;
   ses.on('will-download', (_e, item, wc) => {
-    const dir = getDir();
-    try { fs.mkdirSync(dir, { recursive: true }); } catch { /* ignore */ }
-    let savePath = uniquePath(dir, item.getFilename());
+    let savePath = uniquePath(getDir(item.getFilename()), item.getFilename());
     // Asking: Chromium shows the Save As dialog; the real path is known once it closes.
     if (ask()) item.setSaveDialogOptions({ title: 'Save as', defaultPath: savePath });
     else item.setSavePath(savePath);
@@ -183,4 +181,4 @@ function clearPrivate() {
   changed();
 }
 
-module.exports = { attach, list, summary, action, clearPrivate, get, resumable };
+module.exports = { attach, uniquePath, list, summary, action, clearPrivate, get, resumable };

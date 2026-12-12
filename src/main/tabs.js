@@ -5,6 +5,7 @@
 const path = require('path');
 const { WebContentsView } = require('electron');
 const data = require('./data');
+const popups = require('./popups');
 
 const INTERNAL_PRELOAD = path.join(__dirname, '..', 'preload', 'internal.js');
 const NEWTAB = 'coffee://newtab/';
@@ -41,6 +42,8 @@ class Tab {
     this.muted = false;
     this.blocked = 0;
     this.lastActive = Date.now();
+    this.busyAt = 0; // last seen in use without being opened (playing sound, kept active...)
+    this.keepActive = !!init.keepActive; // never put to sleep on its own
     this.htmlFullscreen = false;
     this.zoom = 0;
     this.find = null;
@@ -237,12 +240,7 @@ class Tab {
     on('before-mouse-event', (_e, mouse) => { if (mouse.type === 'mouseDown') { this.urlbarUntil = 0; mgr().hooks.pageMouseDown(); } });
     on('zoom-changed', (_e, dir) => mgr().hooks.zoom(this, dir === 'in' ? 1 : -1));
 
-    // Web content may not navigate to (or frame) coffee:// pages; only the
-    // browser itself opens those. Internal pages may still link out to the web.
-    // (Not guarded by `on`: these hold for a handed-off page too.)
     const fromWeb = () => !isInternal(wc.getURL());
-    wc.on('will-navigate', (e) => { if (isInternal(e.url) && fromWeb()) e.preventDefault(); });
-    wc.on('will-frame-navigate', (e) => { if (!e.isMainFrame && isInternal(e.url)) e.preventDefault(); });
 
     // Leaving a page whose video is popped out (a link, a script) hands the
     // page off so the video keeps playing; the tab goes on to the new page.
@@ -261,25 +259,15 @@ class Tab {
       handoffSoon(details.url);
     });
 
-    wc.setWindowOpenHandler((details) => {
-      const { url, disposition } = details;
-      if (this.wc !== wc) return { action: 'deny' }; // a handed-off page opens nothing
-      if (isInternal(url) && fromWeb()) return { action: 'deny' };
-      // Real popups (OAuth, payment windows) need window.opener, so allow them.
-      if (disposition === 'new-window') {
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: {
-            autoHideMenuBar: true,
-            backgroundColor: '#ffffff',
-            webPreferences: { session: this.session, sandbox: true, contextIsolation: true },
-          },
-        };
-      }
-      if (/^https?:|^about:blank/.test(url) || (isInternal(url) && !fromWeb())) {
-        mgr().create({ url, background: disposition === 'background-tab', after: this });
-      }
-      return { action: 'deny' };
+    popups.guard(wc, {
+      session: this.session,
+      refuse: () => this.wc !== wc, // a handed-off page opens nothing
+      openTab: ({ url, disposition }) => {
+        if (/^https?:|^about:blank/.test(url) || (isInternal(url) && !fromWeb())) {
+          mgr().create({ url, background: disposition === 'background-tab', after: this });
+        }
+      },
+      blocked: (url) => mgr().hooks.popupBlocked(this, url),
     });
   }
 
@@ -454,6 +442,7 @@ class TabManager {
     for (const id of this.shown) {
       if (want.includes(id)) continue;
       const t = this.get(id);
+      if (t) t.lastActive = Date.now(); // idle time counts from when you leave it
       if (t && t.view) {
         try { this.win.contentView.removeChildView(t.view); } catch { /* not attached */ }
       }
@@ -484,7 +473,7 @@ class TabManager {
     }
     this.tabs.splice(i, 0, tab);
     if (background) {
-      if (!init) tab.ensureView(); // start loading right away
+      if (!init || tab.keepActive) tab.ensureView(); // start loading right away
       this.changed();
     } else {
       this.activate(tab.id);
@@ -625,7 +614,7 @@ class TabManager {
         entries = tab.wc ? tab.wc.navigationHistory.getAllEntries() : tab.entries;
         entryIndex = tab.wc ? tab.wc.navigationHistory.getActiveIndex() : tab.entryIndex;
       } catch { /* ignore */ }
-      this.closed.push({ index: i, init: { url: tab.url, title: tab.title, favicon: tab.favicon, entries, entryIndex } });
+      this.closed.push({ index: i, init: { url: tab.url, title: tab.title, favicon: tab.favicon, entries, entryIndex, keepActive: tab.keepActive } });
       if (this.closed.length > 25) this.closed.shift();
     }
     const wasActive = tab.id === this.activeId;
@@ -679,10 +668,20 @@ class TabManager {
     if (!mins) return;
     const cutoff = Date.now() - mins * 60 * 1000;
     for (const t of this.tabs) {
-      if (this.shown.has(t.id) || !t.wc || t.audible || t.pip || t.lastActive > cutoff) continue;
-      if (t.wc.isCurrentlyAudible() || t.wc.isDevToolsOpened()) continue;
-      t.sleep();
+      if (!t.wc) continue;
+      if (this.shown.has(t.id) || t.keepActive || t.audible || t.pip || t.wc.isCurrentlyAudible() || t.wc.isDevToolsOpened()) {
+        t.busyAt = Date.now(); // once this ends, the full idle time starts over
+        continue;
+      }
+      if (Math.max(t.lastActive, t.busyAt) <= cutoff) t.sleep();
     }
+  }
+
+  /** "Keep active": this tab never goes to sleep on its own (and wakes up now if it's asleep). */
+  setKeepActive(tab, on) {
+    tab.keepActive = on;
+    if (on) tab.ensureView();
+    this.changed();
   }
 
   /** Batch every change made in one tick into a single IPC message. */
@@ -726,7 +725,7 @@ class TabManager {
       } else if (entries) {
         entries = entries.map((e) => ({ url: e.url, title: e.title }));
       }
-      return { url: t.url, title: t.title, favicon: t.favicon, entries, entryIndex };
+      return { url: t.url, title: t.title, favicon: t.favicon, entries, entryIndex, keepActive: t.keepActive || undefined };
     });
     return { tabs, active: Math.max(0, kept.indexOf(this.active)) };
   }

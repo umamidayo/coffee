@@ -28,6 +28,32 @@
     return new Date(t).getFullYear() === new Date().getFullYear() ? dayFmt.format(t) : dayFmtYear.format(t);
   }
 
+  /** Clearing asks for a second click instead of a dialog. Returns a function that takes the question back. */
+  function clickTwice(btn, question, action) {
+    const label = btn.textContent;
+    let armed = 0;
+    const disarm = () => {
+      clearTimeout(armed);
+      armed = 0;
+      btn.textContent = label;
+      btn.classList.remove('confirm');
+    };
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.detail > 1) return; // a double-click isn't a yes
+      if (!armed) {
+        btn.textContent = question;
+        btn.classList.add('confirm');
+        armed = setTimeout(disarm, 3000);
+        return;
+      }
+      disarm();
+      action();
+    });
+    return disarm;
+  }
+
   function entry(h) {
     const a = document.createElement('a');
     a.className = 'entry';
@@ -58,9 +84,7 @@
       }, 200);
     });
     const delSite = Object.assign(document.createElement('button'), { className: 'del site', textContent: 'Clear site', title: `Remove everything from ${host(h.url)}` });
-    delSite.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    clickTwice(delSite, 'Click again to clear', () => {
       api.send('history:clear-site', { site: host(h.url) });
       setTimeout(() => load(true), 150);
     });
@@ -128,28 +152,11 @@
     }
   });
 
-  // Clearing asks for a second click instead of a dialog.
-  const clearBtn = $('clearAll');
   const range = $('range');
-  let armed = 0;
-  const disarm = () => {
-    clearTimeout(armed);
-    armed = 0;
-    clearBtn.textContent = 'Clear';
-    clearBtn.classList.remove('confirm');
-  };
-  range.addEventListener('change', disarm);
-  clearBtn.addEventListener('click', () => {
-    if (!armed) {
-      clearBtn.textContent = 'Click again to clear';
-      clearBtn.classList.add('confirm');
-      armed = setTimeout(disarm, 3000);
-      return;
-    }
-    disarm();
+  range.addEventListener('change', clickTwice($('clearAll'), 'Click again to clear', () => {
     api.send('history:clear-range', { range: range.value });
     setTimeout(() => load(true), 150);
-  });
+  }));
 
   load(true);
 })();

@@ -6,9 +6,11 @@
 const { app } = require('electron');
 
 const CHECK_EVERY = 4 * 60 * 60 * 1000;
+const RETRY_AFTER = 10 * 60 * 1000; // a check or download that failed, e.g. before the Wi-Fi was up
 let autoUpdater = null;
 let status = { state: 'idle', version: null, progress: 0, error: null };
 let notify = () => {};
+let retry = null;
 
 function set(patch) {
   status = { ...status, ...patch };
@@ -38,6 +40,8 @@ function init(onStatus) {
     // No release published yet (or repo not public yet): nothing to update to.
     if (/\b404\b|No published versions|Unable to find latest version/i.test(msg)) return set({ state: 'latest', error: null });
     set({ state: 'error', error: msg.split('\n')[0] });
+    clearTimeout(retry);
+    retry = setTimeout(check, RETRY_AFTER);
   });
 
   setTimeout(check, 8000);

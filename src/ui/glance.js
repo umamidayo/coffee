@@ -6,22 +6,16 @@
   const api = window.coffee;
   const $ = (id) => document.getElementById(id);
   $('tab').innerHTML = `${Icons.window}<span>Open as tab</span>`;
-  $('split').innerHTML = Icons.split;
-  $('copy').innerHTML = Icons.copy;
+  $('more').innerHTML = Icons.menu;
   $('close').innerHTML = Icons.close;
   $('back').innerHTML = Icons.back;
-  $('fwd').innerHTML = Icons.forward;
-  $('reload').innerHTML = Icons.reload;
 
   let closing = false;
-  const send = (what) => { if (!closing) api.send(`glance:${what}`); };
+  const send = (what, p) => { if (!closing) api.send(`glance:${what}`, p); };
   $('tab').onclick = () => send('expand');
-  $('split').onclick = () => send('split');
-  $('copy').onclick = () => send('copy');
   $('close').onclick = () => send('close');
   $('back').onclick = () => send('back');
-  $('fwd').onclick = () => send('forward');
-  $('reload').onclick = () => send(document.body.classList.contains('loading') ? 'stop' : 'reload');
+  $('more').onclick = () => { const r = $('more').getBoundingClientRect(); send('more', { x: r.right, y: r.bottom + 4 }); };
   $('backdrop').addEventListener('mousedown', (e) => { if (e.button === 0) send('close'); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') send('close');
@@ -32,20 +26,16 @@
   /** Where the preview sits (this view's coordinates): the frame wraps it, the bar sits on top. */
   api.on('glance:place', (r) => {
     const f = $('frame');
-    f.style.left = `${r.x}px`;
+    f.style.left = `${r.x - r.edge}px`;
     f.style.top = `${r.y - r.bar}px`;
-    f.style.width = `${r.width}px`;
-    f.style.height = `${r.height + r.bar}px`;
+    f.style.width = `${r.width + 2 * r.edge}px`;
+    f.style.height = `${r.height + r.bar + r.edge}px`;
   });
   api.on('glance:page', (p) => {
-    $('title').textContent = p.title || p.host || 'Loading…';
-    $('host').textContent = p.host || '';
+    $('what').textContent = p.host || 'Loading…'; // the site, so you always know whose page this is
+    $('what').title = p.title || '';
     document.body.classList.toggle('loading', !!p.loading);
-    $('back').disabled = !p.canGoBack;
-    $('fwd').disabled = !p.canGoForward;
-    $('reload').innerHTML = p.loading ? Icons.stop : Icons.reload;
-    $('reload').title = p.loading ? 'Stop' : 'Reload';
-    document.body.classList.toggle('secure', !!p.secure);
+    $('back').hidden = !p.canGoBack;
     const ico = $('ico');
     if (p.favicon && ico.dataset.src !== p.favicon) {
       ico.dataset.src = p.favicon;
