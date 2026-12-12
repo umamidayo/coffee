@@ -81,7 +81,7 @@
   },
   "overrides": {
     "adm-zip": "^0.6.1",
-    "minimatch": "^11.0.9"
+    "minimatch": "^11.0.12"
   },
   "repository": {
     "type": "git",
