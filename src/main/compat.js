@@ -7,9 +7,14 @@
 // and on Google's sign-in pages that disguise is exactly what gets rejected,
 // as is a Firefox disguise. The honest identity passes: Electron's own,
 // unmodified user agent, and no client hint headers. So on Google's
-// sign-in hosts only, Coffee says what it really is. Every other site keeps
-// the normal Chrome identity. See https://github.com/stablyai/orca/pull/36519
-// for measurements of each variant.
+// sign-in hosts, Coffee says what it really is. See
+// https://github.com/stablyai/orca/pull/36519 for measurements of each variant.
+//
+// YouTube ("Something went wrong. Refresh or try again later."): it runs the same
+// kind of check while a video plays, and stops sending video after 60 seconds when
+// the check fails, with or without ad blocking. The honest identity passes there
+// too, so YouTube and its video servers get it as well. Every other site keeps
+// the normal Chrome identity.
 //
 // Client hints: Chromium sends sec-ch-ua headers with every secure request, but
 // Electron leaves them out while still telling pages about them (through
@@ -18,7 +23,8 @@
 const path = require('path');
 const { app, ipcMain } = require('electron');
 
-const SIGNIN_HOSTS = new Set(['accounts.google.com', 'accounts.youtube.com']);
+// preload/compat.js has the same list.
+const HONEST_HOSTS = /^accounts\.google\.com$|(^|\.)(youtube|youtube-nocookie|googlevideo)\.com$/;
 const PRELOAD = path.join(__dirname, '..', 'preload', 'compat.js');
 
 function hostOf(url) {
@@ -50,7 +56,7 @@ function attach(ses) {
   sessions.add(ses);
   ses.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, callback) => {
     const headers = details.requestHeaders;
-    if (SIGNIN_HOSTS.has(hostOf(details.url))) headers['User-Agent'] = honestUA;
+    if (HONEST_HOSTS.test(hostOf(details.url))) headers['User-Agent'] = honestUA;
     else Object.assign(headers, CLIENT_HINTS);
     callback({ requestHeaders: headers });
   });
@@ -64,7 +70,7 @@ function setup(ses, electronUA) {
   // The page's navigator.userAgent must match the header.
   ipcMain.on('compat:identity', (e) => {
     const url = e.senderFrame ? e.senderFrame.url : '';
-    e.returnValue = SIGNIN_HOSTS.has(hostOf(url)) ? { ua: honestUA } : null;
+    e.returnValue = HONEST_HOSTS.test(hostOf(url)) ? { ua: honestUA } : null;
   });
 
   // Google remembers a rejection in the sign-in site's stored data, so a
@@ -99,4 +105,4 @@ async function recoverSignin(ses, wc) {
   wc.loadURL(restart).catch(() => {});
 }
 
-module.exports = { setup, attach, SIGNIN_HOSTS, CLIENT_HINTS };
+module.exports = { setup, attach, HONEST_HOSTS, CLIENT_HINTS };

@@ -1,13 +1,16 @@
 'use strict';
 // Self-check: the client hint headers say the same as navigator.userAgentData
-// (an Electron upgrade can change either). Run: npx electron scripts/test-client-hints.js
+// (an Electron upgrade can change either), and only Google sign-in and YouTube
+// get the honest identity. Run: npx electron scripts/test-client-hints.js
 const http = require('http');
 const assert = require('assert');
 const { app, BrowserWindow } = require('electron');
-const { CLIENT_HINTS } = require('../src/main/compat');
+const { CLIENT_HINTS, HONEST_HOSTS } = require('../src/main/compat');
 
 app.whenReady().then(async () => {
   try {
+    for (const h of ['accounts.google.com', 'accounts.youtube.com', 'youtube.com', 'www.youtube.com', 'music.youtube.com', 'www.youtube-nocookie.com', 'rr4---sn-abc.googlevideo.com']) assert(HONEST_HOSTS.test(h), h);
+    for (const h of ['', 'www.google.com', 'notyoutube.com', 'youtube.com.example.org', 'myaccounts.google.com']) assert(!HONEST_HOSTS.test(h), h);
     // Pages only see userAgentData on a secure origin; this computer counts as one.
     const server = http.createServer((_q, r) => r.end()).listen(0, '127.0.0.1');
     await new Promise((r) => server.once('listening', r));

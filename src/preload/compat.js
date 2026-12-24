@@ -54,11 +54,11 @@ const { ipcRenderer, webFrame } = require('electron');
     }
   })();`);
 
-  // --- Google sign-in identity -------------------------------------------------
-  // On Google's sign-in hosts, main/compat.js sends Electron's honest user
+  // --- Google sign-in and YouTube identity -------------------------------------
+  // On these hosts, main/compat.js (same list) sends Electron's honest user
   // agent; make navigator.userAgent / appVersion say the same thing. Nothing
   // else is touched: client hints, vendor, etc. are already genuine Chromium.
-  if (location.hostname === 'accounts.google.com' || location.hostname === 'accounts.youtube.com') {
+  if (/^accounts\.google\.com$|(^|\.)(youtube|youtube-nocookie|googlevideo)\.com$/.test(location.hostname)) {
     let id = null;
     try { id = ipcRenderer.sendSync('compat:identity'); } catch { /* ignore */ }
     if (id) {
